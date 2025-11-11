@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Frontend JS — Інтерактивне шоу + Покращена міні-гра</title>
+  <style>
+    :root{--bg:#071233;--card:#0b1220;--accent:#7dd3fc;--accent2:#c084fc;--glass:rgba(255,255,255,0.04)}
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:radial-gradient(1200px 500px at 10% 10%,#08142b 0%,#041021 30%,#020615 100%);color:#e6eef8}
+    .wrap{max-width:1200px;margin:20px auto;padding:20px;border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);box-shadow:0 12px 40px rgba(2,6,23,0.7)}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    h1{font-size:20px;margin:0}
+    .controls{display:flex;gap:12px;align-items:center}
+
+    /* layout */
+    .demo{display:grid;grid-template-columns:1fr 380px;gap:18px;margin-top:18px}
+    .stage{background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);padding:18px;border-radius:12px;min-height:360px;position:relative;overflow:hidden}
+
+    /* particle background */
+    .particles{position:absolute;inset:0;pointer-events:none}
+
+    /* animated showcase elements */
+    .hero-ball{width:64px;height:64px;border-radius:50%;position:absolute;left:36px;top:40px;display:flex;align-items:center;justify-content:center;font-weight:800;color:#021124}
+    .hero-ball::after{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--accent),var(--accent2));filter:blur(6px);opacity:0.85}
+    .floating-card{width:160px;height:110px;border-radius:12px;position:absolute;right:28px;top:40px;display:flex;align-items:center;justify-content:center;color:#dbeafe;font-weight:700;background:linear-gradient(180deg,#0b1220,#071021);backdrop-filter:blur(6px)}
+    .glass-panel{width:120px;height:120px;border-radius:14px;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,rgba(255,255,255,0.03),rgba(255,255,255,0.01));box-shadow:0 8px 30px rgba(12,18,30,0.6)}
+
+    /* animation keyframes */
+    @keyframes floatX {0%{transform:translateX(0)}50%{transform:translateX(280px)}100%{transform:translateX(0)}}
+    @keyframes bob {0%{transform:translateY(0)}50%{transform:translateY(16px)}100%{transform:translateY(0)}}
+    @keyframes spin3d{0%{transform:rotateY(0) rotateX(0)}50%{transform:rotateY(180deg) rotateX(20deg)}100%{transform:rotateY(360deg) rotateX(0)}}
+
+    .animate-slide{animation: floatX var(--speed,5s) ease-in-out infinite}
+    .animate-bob{animation: bob 3.2s ease-in-out infinite}
+    .animate-spin{animation: spin3d var(--spin-speed,4s) linear infinite}
+
+    /* button and panel styles */
+    .panel{background:transparent;padding:14px;border-radius:10px}
+    .panel .group{margin-bottom:12px}
+    button{background:#071026;border:1px solid rgba(255,255,255,0.04);color:#dbeafe;padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:600}
+    button:active{transform:translateY(1px)}
+    .row{display:flex;gap:8px;align-items:center}
+    input[type=range]{width:150px}
+    .small{font-size:13px;opacity:0.9}
+
+    /* mini-game */
+    .game-wrap{margin-top:16px;background:linear-gradient(180deg,#061022,#041223);padding:12px;border-radius:12px}
+    #gameCanvas{background:linear-gradient(180deg,#001021,#001827);display:block;border-radius:8px;width:100%;height:320px}
+    .game-hud{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+
+    /* responsive */
+    @media (max-width:980px){.demo{grid-template-columns:1fr;}.panel{order:2}.stage{order:1}}
+
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <h1>Інтерактивне шоу анімацій + Покращена міні-гра</h1>
+      <div class="controls small">
+        <div>Автор: Інтелектуальний чат-бот</div>
+        <div style="opacity:0.8;margin-left:8px">— натисніть Play або натисніть клавішу <kbd>Space</kbd> для старту гри</div>
+      </div>
+    </header>
+
+    <section class="demo">
+      <div class="stage" id="stage">
+        <canvas class="particles" id="particlesCanvas"></canvas>
+
+        <div class="hero-ball animate-slide animate-bob" id="heroBall" style="--speed:6s;">JS</div>
+        <div class="floating-card animate-spin" id="fCard">3D CARD</div>
+        <div class="glass-panel animate-bob" id="gPanel">UI</div>
+
+        <!-- interaction hints -->
+        <div style="position:absolute;left:16px;bottom:14px;font-size:13px;opacity:0.85">Натисніть кнопки справа щоб керувати анімаціями. Перетягніть елементи мишкою.</div>
+      </div>
+
+      <aside class="panel">
+        <div class="group">
+          <div style="font-weight:800;margin-bottom:6px">Керування шоу</div>
+          <div class="row" style="margin-bottom:8px">
+            <button id="playAll">Play</button>
+            <button id="pauseAll">Pause</button>
+            <button id="bounceAll">Toggle Bounce</button>
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <label class="small">Швидкість</label>
+            <input id="speedRange" type="range" min="0.3" max="2.5" step="0.05" value="1">
+            <span id="speedVal">1.00x</span>
+          </div>
+        </div>
+
+        <div class="group">
+          <div style="font-weight:800;margin-bottom:6px">Індивідуальні</div>
+          <div class="row" style="margin-bottom:8px">
+            <button data-target="heroBall" class="toggle">Toggle Slide</button>
+            <button data-target="fCard" class="toggle">Toggle Spin</button>
+            <button data-target="gPanel" class="toggle">Toggle Bob</button>
+          </div>
+          <div class="row" style="gap:6px">
+            <button id="randomize">Randomize Colors</button>
+            <button id="resetStyle">Reset</button>
+          </div>
+        </div>
+
+        <div class="group">
+          <div style="font-weight:800;margin-bottom:6px">Міні-гра: "Злови зірку++"</div>
+          <div class="row" style="margin-bottom:8px"><button id="startGame">Start</button><button id="pauseGame">Pause</button><button id="resetGame">Reset</button></div>
+          <div style="font-size:13px;opacity:0.9">Ускладнення: з'являються бомби (−життя), бустери (подвійні очки). Збереження рекорду в localStorage.</div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="game-wrap">
+      <canvas id="gameCanvas" width="900" height="320"></canvas>
+      <div class="game-hud">
+        <div>Очки: <span id="score">0</span></div>
+        <div>Рекорд: <span id="best">0</span></div>
+        <div>Життя: <span id="lives">3</span></div>
+        <div>Статус: <span id="gStatus">Готово</span></div>
+      </div>
+    </section>
+
+    <footer style="margin-top:14px;font-size:13px;opacity:0.85">Щоб розмістити онлайн: завантажте `index.html` у GitHub Pages або Netlify. Потрібна допомога з деплоєм — скажіть, зроблю покроково.</footer>
+  </main>
+
+  <script>
+    // ---------- Utilities ----------
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+    // ---------- Particles Background (Canvas) ----------
+    const pCanvas = document.getElementById('particlesCanvas');
+    const pCtx = pCanvas.getContext('2d');
+    function resizeParticles(){
+      pCanvas.width = pCanvas.clientWidth * devicePixelRatio;
+      pCanvas.height = pCanvas.clientHeight * devicePixelRatio;
+      pCtx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+    }
+    window.addEventListener('resize', resizeParticles);
+    resizeParticles();
+
+    class Particle{constructor(x,y,vx,vy,r,c){this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.r=r;this.c=c}
+      step(dt){this.x+=this.vx*dt;this.y+=this.vy*dt; if(this.x<-50) this.x=pCanvas.clientWidth+50; if(this.x>pCanvas.clientWidth+50) this.x=-50; if(this.y<-50) this.y=pCanvas.clientHeight+50; if(this.y>pCanvas.clientHeight+50) this.y=-50}
+      draw(){pCtx.beginPath();pCtx.fillStyle=this.c;pCtx.globalAlpha=0.9;pCtx.arc(this.x,this.y,this.r,0,Math.PI*2);pCtx.fill()}
+    }
+    let particles=[];
+    function initParticles(){particles=[];const n=Math.max(20,Math.round(pCanvas.clientWidth/30));for(let i=0;i<n;i++){particles.push(new Particle(Math.random()*pCanvas.clientWidth,Math.random()*pCanvas.clientHeight,(Math.random()-0.5)*20,(Math.random()-0.5)*20,1+Math.random()*3,Math.random()>0.5?'#7dd3fc':'#c084fc'))}}initParticles();
+    let lastP=performance.now();function pLoop(t){const dt=(t-lastP)/1000; lastP=t; pCtx.clearRect(0,0,pCanvas.clientWidth,pCanvas.clientHeight);particles.forEach(p=>{p.step(dt);p.draw()});requestAnimationFrame(pLoop)};requestAnimationFrame(pLoop);
+
+    // ---------- Interactive showcase elements ----------
+    const heroBall = document.getElementById('heroBall');
+    const fCard = document.getElementById('fCard');
+    const gPanel = document.getElementById('gPanel');
+
+    // make elements draggable
+    function makeDraggable(el){let down=false,ox=0,oy=0;
+      el.style.touchAction='none';
+      el.addEventListener('pointerdown', (e)=>{down=true;el.setPointerCapture(e.pointerId);ox=e.clientX - el.offsetLeft;oy=e.clientY - el.offsetTop;el.style.transition='none'});
+      window.addEventListener('pointermove', (e)=>{if(!down) return;el.style.left=(e.clientX-ox)+'px';el.style.top=(e.clientY-oy)+'px'});
+      window.addEventListener('pointerup', ()=>{down=false;el.style.transition='transform 0.3s ease'});
+    }
+    makeDraggable(heroBall);makeDraggable(fCard);makeDraggable(gPanel);
+
+    // controls
+    $('#playAll').addEventListener('click', ()=>{heroBall.classList.add('animate-slide');fCard.classList.add('animate-spin');gPanel.classList.add('animate-bob'); setAnimState(true)});
+    $('#pauseAll').addEventListener('click', ()=> setAnimState(false));
+    $('#bounceAll').addEventListener('click', ()=>{heroBall.classList.toggle('animate-bob');fCard.classList.toggle('animate-bob');gPanel.classList.toggle('animate-bob')});
+
+    function setAnimState(on){[heroBall,fCard,gPanel].forEach(el=>{if(getComputedStyle(el).animationName!=='none') el.style.animationPlayState = on? 'running':'paused'})}
+
+    // speed control
+    const speedRange = $('#speedRange'); const speedVal = $('#speedVal');
+    function setGlobalSpeed(mult){document.documentElement.style.setProperty('--speed', (5/mult)+'s');document.documentElement.style.setProperty('--spin-speed', (4/mult)+'s');speedVal.textContent = mult.toFixed(2)+'x';}
+    speedRange.addEventListener('input', e=> setGlobalSpeed(parseFloat(e.target.value)));
+    setGlobalSpeed(parseFloat(speedRange.value));
+
+    // randomize colors
+    $('#randomize').addEventListener('click', ()=>{
+      const a = randomColor(); const b = randomColor(); document.documentElement.style.setProperty('--accent',a); document.documentElement.style.setProperty('--accent2',b); initParticles();});
+    $('#resetStyle').addEventListener('click', ()=>{document.documentElement.style.setProperty('--accent','#7dd3fc');document.documentElement.style.setProperty('--accent2','#c084fc');initParticles();});
+    function randomColor(){return 'hsl('+Math.round(Math.random()*360)+',75%,60%)'}
+
+    // toggle individual
+    $$('.toggle').forEach(btn=>btn.addEventListener('click', ()=>{const id=btn.dataset.target;const el=document.getElementById(id);if(!el) return; if(el.classList.contains('animate-slide')) el.classList.remove('animate-slide'); else el.classList.add('animate-slide');}))
+
+    // ---------- Enhanced Mini-game (catch with power-ups & bombs) ----------
+    const canvas = document.getElementById('gameCanvas'); const ctx = canvas.getContext('2d');
+    let scoreEl = $('#score'), bestEl = $('#best'), livesEl = $('#lives'), statusEl = $('#gStatus');
+    let running=false, paused=false; let score=0,lives=3,best=localStorage.getItem('star_best')?parseInt(localStorage.getItem('star_best')):0; bestEl.textContent=best;
+
+    function resizeGame(){const rect=canvas.getBoundingClientRect();canvas.width = rect.width * devicePixelRatio;canvas.height = rect.height * devicePixelRatio;ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);} window.addEventListener('resize',resizeGame);resizeGame();
+
+    class Obj{constructor(x,y,r,vx,vy,type){this.x=x;this.y=y;this.r=r;this.vx=vx;this.vy=vy;this.type=type}
+      update(dt){this.x+=this.vx*dt;this.y+=this.vy*dt}
+      draw(){if(this.type==='star'){ctx.beginPath();ctx.fillStyle='#ffd86b';ctx.arc(this.x,this.y,this.r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffebc8';ctx.fillText('★',this.x-6,this.y+6)}else if(this.type==='bomb'){ctx.beginPath();ctx.fillStyle='#ff6b6b';ctx.arc(this.x,this.y,this.r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.fillText('💣',this.x-7,this.y+7)}else if(this.type==='boost'){ctx.beginPath();ctx.fillStyle='#7ef9a6';ctx.arc(this.x,this.y,this.r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#023';ctx.fillText('+',this.x-4,this.y+5)}}
+    }
+
+    class Basket {constructor(w,h){this.w=100;this.h=14;this.x=(w-this.w)/2;this.y=h-36;this.speed=800}
+      moveTo(x){this.x=Math.max(6,Math.min(x-this.w/2,canvas.clientWidth - this.w -6))}
+      draw(){ctx.fillStyle='#8de4ff';ctx.fillRect(this.x,this.y,this.w,this.h);ctx.fillStyle='#023';ctx.fillText('◄ ►',this.x+6,this.y+11)}
+    }
+
+    let objects=[]; let basket = new Basket(canvas.clientWidth, canvas.clientHeight); let last=null; let spawnAcc=0; let difficulty=1;
+
+    function spawn(){const w=canvas.clientWidth; const rand=Math.random(); if(rand<0.75) objects.push(new Obj(20+Math.random()*(w-40), -20,12,0,80+Math.random()*120,'star')); else if(rand<0.9) objects.push(new Obj(20+Math.random()*(w-40), -20,14,0,70+Math.random()*90,'boost')); else objects.push(new Obj(20+Math.random()*(w-40), -20,14,0,120+Math.random()*80,'bomb'))}
+
+    function update(ts){if(!running || paused) return; if(!last) last=ts; const dt=(ts-last)/1000; last=ts; spawnAcc+=dt; if(spawnAcc>0.8/difficulty){spawn(); spawnAcc=0}
+      objects.forEach(o=>o.update(dt*difficulty));
+      for(let i=objects.length-1;i>=0;i--){const o=objects[i]; if(o.y>canvas.clientHeight+30){objects.splice(i,1); if(o.type==='star'){lives--; livesEl.textContent=lives; if(lives<=0){endGame(); return}}}}
+      // collision
+      for(let i=objects.length-1;i>=0;i--){const o=objects[i]; if(o.y>basket.y && o.x>basket.x && o.x<basket.x+basket.w){if(o.type==='star'){score+= (boostActive?2:1); scoreEl.textContent=score} else if(o.type==='bomb'){lives -= 1; livesEl.textContent = lives; if(lives<=0){endGame(); return}} else if(o.type==='boost'){boostActivate();} objects.splice(i,1)} }
+      // draw
+      ctx.clearRect(0,0,canvas.clientWidth,canvas.clientHeight);
+      // subtle background
+      ctx.fillStyle='rgba(255,255,255,0.02)'; ctx.fillRect(0,0,canvas.clientWidth,canvas.clientHeight);
+      // draw objects
+      ctx.font='16px sans-serif'; objects.forEach(o=>o.draw()); basket.draw(); requestAnimationFrame(update);
+    }
+
+    function startGame(){ if(running) return; running=true; paused=false; score=0; lives=3; difficulty=1; objects=[]; last=null; spawnAcc=0; scoreEl.textContent=score; livesEl.textContent=lives; statusEl.textContent='Гра'; requestAnimationFrame(update); }
+    function pauseGame(){ paused=!paused; statusEl.textContent=paused? 'Пауза' : 'Гра'; if(!paused) requestAnimationFrame(update); }
+    function endGame(){ running=false; statusEl.textContent='Гра завершена'; if(score>best){best=score; localStorage.setItem('star_best',best); bestEl.textContent=best} }
+    function resetGame(){ running=false; paused=false; score=0; lives=3; objects=[]; statusEl.textContent='Готово'; scoreEl.textContent=score; livesEl.textContent=lives }
+
+    // boost powerup
+    let boostActive=false; let boostTimer=0; function boostActivate(){boostActive=true; boostTimer=6; const iv=setInterval(()=>{boostTimer-=1; if(boostTimer<=0){boostActive=false; clearInterval(iv)}},1000)}
+
+    // controls: mouse / touch for basket
+    canvas.addEventListener('mousemove', e=>{const rect=canvas.getBoundingClientRect(); basket.moveTo(e.clientX-rect.left)});
+    canvas.addEventListener('touchmove', e=>{const rect=canvas.getBoundingClientRect(); basket.moveTo(e.touches[0].clientX-rect.left); e.preventDefault();}, {passive:false});
+
+    // keyboard controls for game
+    window.addEventListener('keydown', e=>{if(e.key === ' '){ if(!running) startGame(); else pauseGame(); e.preventDefault()} if(e.key==='ArrowLeft'){basket.moveTo(basket.x-30)} if(e.key==='ArrowRight'){basket.moveTo(basket.x+30)}});
+
+    // buttons
+    $('#startGame').addEventListener('click', ()=>startGame()); $('#pauseGame').addEventListener('click', ()=>pauseGame()); $('#resetGame').addEventListener('click', ()=>resetGame());
+
+    // init
+    resetGame();
+
+    // ensure particles and game canvas sizes sync on load
+    window.addEventListener('load', ()=>{resizeParticles();resizeGame();initParticles();});
+
+    // fun little WebAudio click for UI feedback
+    const AudioCtx = window.AudioContext || window.webkitAudioContext; let audioCtx=null; function clickBeep(){ if(!audioCtx) audioCtx=new AudioCtx(); const o=audioCtx.createOscillator(); const g=audioCtx.createGain(); o.type='sine'; o.frequency.value=400; g.gain.value=0.03; o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime+0.06); }
+    $$('.toggle').forEach(b=>b.addEventListener('click', clickBeep)); $('#playAll').addEventListener('click', clickBeep); $('#startGame').addEventListener('click', clickBeep);
+
+  </script>
+</body>
+</html>
